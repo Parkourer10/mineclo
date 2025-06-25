@@ -1,9 +1,7 @@
-from argparse import ArgumentParser
 import pickle
 import cv2
 import numpy as np
 import os
-import torch as th
 
 from inverse_dynamics_model import IDMAgent
 
@@ -39,8 +37,6 @@ def generate_actions_from_video(video_path, model_path, weights_path, output_dir
     assert cap.isOpened(), f"Failed to open video {video_path}"
 
     agent = load_idm(model_path, weights_path)
-
-    all_obs, all_actions = [], []
     idx = 0
 
     while True:
@@ -60,18 +56,13 @@ def generate_actions_from_video(video_path, model_path, weights_path, output_dir
         actions = agent.predict_actions(frames)
 
         for i in range(len(frames)):
-            obs = {"pov": frames[i]}
+            obs = {"pov": frames[i].tolist()}  # Convert numpy array to list for JSON serialization
             act = make_noop()
             for k in actions:
                 act[k] = actions[k][0, i]
-            all_obs.append(obs)
-            all_actions.append(act)
+            # Yield a dict with obs and act
+            yield {"obs": obs, "action": act}
             idx += 1
 
     cap.release()
-
-    print(f"Saving {len(all_obs)} frames to {output_dir}")
-    for i, (obs, act) in enumerate(zip(all_obs, all_actions)):
-        np.savez_compressed(os.path.join(output_dir, f"{i}.npz"), obs=obs, action=act)
-
     print("Done.")
