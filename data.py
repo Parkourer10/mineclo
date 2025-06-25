@@ -75,14 +75,3 @@ def generate_actions_from_video(video_path, model_path, weights_path, output_dir
         np.savez_compressed(os.path.join(output_dir, f"{i}.npz"), obs=obs, action=act)
 
     print("Done.")
-
-if __name__ == "__main__":
-    parser = ArgumentParser()
-    parser.add_argument("--video", required=True, help="Input .mp4 video path")
-    parser.add_argument("--model", required=True, help=".model file (pickle)")
-    parser.add_argument("--weights", required=True, help=".weights file (Torch)")
-    parser.add_argument("--output-dir", required=True, help="Directory to save MineRL-style .npz data")
-    parser.add_argument("--n-frames", type=int, default=128)
-
-    args = parser.parse_args()
-    generate_actions_from_video(args.video, args.model, args.weights, args.output_dir, args.n_frames)
