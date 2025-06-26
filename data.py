@@ -6,7 +6,7 @@ import os
 from inverse_dynamics_model import IDMAgent
 
 CAMERA_SCALER = 640.0 / 360.0
-DEVICE = "cpu"
+DEVICE = "cuda"
 RESOLUTION = (640, 360)  # width, height
 
 def make_noop():

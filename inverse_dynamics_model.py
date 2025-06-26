@@ -24,7 +24,7 @@ class IDMAgent:
 
     Functionally same as MineRLAgent.
     """
-    def __init__(self, idm_net_kwargs, pi_head_kwargs, device="cpu"):
+    def __init__(self, idm_net_kwargs, pi_head_kwargs, device="cuda"):
         if device is None:
             device = default_device_type()
         self.device = th.device(device)

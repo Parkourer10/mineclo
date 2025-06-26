@@ -104,7 +104,7 @@ def resize_image(img, target_resolution):
 
 
 class MineRLAgent:
-    def __init__(self, env, device="cpu", policy_kwargs=None, pi_head_kwargs=None):
+    def __init__(self, env, device="cuda", policy_kwargs=None, pi_head_kwargs=None):
         validate_env(env)
 
         if device is None:
