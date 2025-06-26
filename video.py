@@ -5,6 +5,7 @@ def download_playlist(playlist_url, output_path):
     ydl_opts = {
         'format': 'bestvideo[height<=360]+bestaudio/best[height<=360]',
         'outtmpl': f'{output_path}/%(playlist_index)s - %(title)s.%(ext)s',
+        '--cookies': 'cookies.txt',
         'noplaylist': False,
         'quiet': True,
         'postprocessors': [{
