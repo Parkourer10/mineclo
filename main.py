@@ -1,80 +1,95 @@
-import subprocess
-from data import generate_actions_from_video
 import os
-import json
+import cv2
+import numpy as np
+import pickle
+import torch
+from inverse_dynamics_model import IDMAgent
+from data import make_noop
 
+DEVICE = "cuda"  # or "cpu"
+RESOLUTION = (640, 360)
+VPT_RESOLUTION = (64, 64)
 
-def download_playlist(playlist_url, output_dir):
-    try:
-        subprocess.run([
-            'yt-dlp', '-o', f'{output_dir}/%(title)s.%(ext)s',
-            '--format', '134+140',
-            playlist_url, '--cookies', 'cookies.txt',
-            '--merge-output-format', 'mp4',
-        ], check=True)
-        print(f"playlist downloaded successfully to {output_dir}")
-    except subprocess.CalledProcessError as e:
-        print(e)
-        
-def download_video(video_url, output_dir):
-    try:
-        subprocess.run([
-            'yt-dlp', '-o', f'{output_dir}/%(title)s.%(ext)s',
-            '--format', '134+140',
-            video_url, '--cookies', 'cookies.txt',
-            '--merge-output-format', 'mp4',
-        ], check=True)
-        print(f"video downloaded successfully to {output_dir}")
-    except subprocess.CalledProcessError as e:
-        print(e)
+def load_idm(model_path, weights_path, device):
+    with open(model_path, "rb") as f:
+        agent_parameters = pickle.load(f)
+    net_kwargs = agent_parameters["model"]["args"]["net"]["args"]
+    pi_head_kwargs = agent_parameters["model"]["args"]["pi_head_opts"]
+    pi_head_kwargs["temperature"] = float(pi_head_kwargs["temperature"])
+    agent = IDMAgent(idm_net_kwargs=net_kwargs, pi_head_kwargs=pi_head_kwargs, device=device)
+    agent.load_weights(weights_path)
+    return agent
 
-def flush_frames_to_json(frames, output_json):
-    with open(output_json, 'a') as f:
-        for frame_set in frames:
-            json.dump(frame_set, f)
-            f.write('\n')  # Each set on a new line
+def process_video(video_path, agent, out_dir, episode_idx, frames_per_episode=1024):
+    cap = cv2.VideoCapture(video_path)
+    assert cap.isOpened(), f"Failed to open video {video_path}"
+    
+    video_name = os.path.splitext(os.path.basename(video_path))[0]
 
-def make_data(video_path, model_path, weights_path, dataset_dir, n_frames=1024):
-    output_json = os.path.join(dataset_dir, "frames.jsonl")
-    # function to generate data fr6om either a playlist or a video (if playlist then propagate video step by step)
-    if os.path.isdir(video_path):
-        # If video_path is a directory, process all videos in the directory
-        for video_file in os.listdir(video_path):
-            if video_file.endswith(".mp4"):
-                video_full_path = os.path.join(video_path, video_file)
-                for frame_set in generate_actions_from_video(video_full_path, model_path, weights_path, dataset_dir, n_frames):
-                    flush_frames_to_json([frame_set], output_json)
-    else:
-        for frame_set in generate_actions_from_video(video_path, model_path, weights_path, dataset_dir, n_frames):
-            flush_frames_to_json([frame_set], output_json)
+    while True:
+        camera_frames = []
+        actions_list = []
 
+        for _ in range(frames_per_episode):
+            ret, frame = cap.read()
+            if not ret:
+                break
+            frame = cv2.resize(frame, RESOLUTION)
+            rgb = frame[..., ::-1]
+            camera_frames.append(rgb)
+
+        if not camera_frames:
+            break
+
+        stacked = np.stack(camera_frames)
+        pred_actions = agent.predict_actions(stacked)
+
+        for i in range(len(stacked)):
+            resized = cv2.resize(stacked[i], VPT_RESOLUTION)
+            camera_frames[i] = resized.astype(np.uint8)
+
+            act = make_noop()
+            for key in pred_actions:
+                val = pred_actions[key][0, i]
+                act[key] = val.item() if isinstance(val, (np.generic, np.ndarray)) else val
+            actions_list.append(act)
+
+        episode_dir = os.path.join(out_dir, f"{video_name}_ep{episode_idx:04d}")
+        os.makedirs(episode_dir, exist_ok=True)
+        np.save(os.path.join(episode_dir, "camera.npy"), np.array(camera_frames, dtype=np.uint8))
+        np.save(os.path.join(episode_dir, "actions.npy"), np.array(actions_list, dtype=object))
+        print(f"Saved {episode_dir} with {len(camera_frames)} frames")
+
+        del stacked, camera_frames, actions_list, pred_actions
+        if "cuda" in DEVICE:
+            torch.cuda.empty_cache()
+
+        episode_idx += 1
+
+    cap.release()
+    return episode_idx
+
+def main(video_dir, model_path, weights_path, out_dir, frames_per_episode=1024):
+    video_paths = sorted([
+        os.path.join(video_dir, f)
+        for f in os.listdir(video_dir)
+        if f.endswith(".mp4")
+    ])
+    assert video_paths, "No video files found in input directory."
+
+    agent = load_idm(model_path, weights_path, device=DEVICE)
+    episode_idx = 0
+    for video_path in video_paths:
+        episode_idx = process_video(video_path, agent, out_dir, episode_idx, frames_per_episode)
 
 if __name__ == "__main__":
-    option = input("Enter 'playlist' to download a playlist or 'video' to download a single video: ").strip().lower()
-    output_dir = input("Enter the output directory: ").strip()
-    success = False
-    if option == 'playlist':
-        playlist_url = input("Enter the YouTube playlist URL: ").strip()
-        try:
-            download_playlist(playlist_url, output_dir)
-            success = True
-        except Exception as e:
-            print(e)
-    elif option == 'video':
-        video_url = input("Enter the YouTube video URL: ").strip()
-        try:
-            download_video(video_url, output_dir)
-            success = True
-        except Exception as e:
-            print(e)
-    else:
-        print("Invalid option. Please enter 'playlist' or 'video'.")
-    
-    # Only proceed if download was successful and .mp4 files exist
-    if success and any(f.endswith('.mp4') for f in os.listdir(output_dir)):
-        make_data(output_dir, '4x_idm.model', '4x_idm.weights', 'dataset')
-        print("Data generation completed.")
-    else:
-        print("No videos found to process.")
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--video-dir", required=True, help="Directory containing .mp4 videos")
+    parser.add_argument("--model", required=True, help="Path to .model file")
+    parser.add_argument("--weights", required=True, help="Path to .weights file")
+    parser.add_argument("--out-dir", required=True, help="Output dataset directory")
+    parser.add_argument("--frames-per-episode", type=int, default=1024)
+    args = parser.parse_args()
 
-
+    main(args.video_dir, args.model, args.weights, args.out_dir, args.frames_per_episode)
