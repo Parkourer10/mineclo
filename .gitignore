@@ -1,4 +1,8 @@
 4x*
 .history/
 videos/
-dockerfile
+frames/
+*.json
+data/
+*.npy
+__pycache__/
