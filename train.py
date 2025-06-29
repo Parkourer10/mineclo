@@ -6,7 +6,6 @@ from argparse import ArgumentParser
 import pickle
 from inverse_dynamics_model import IDMAgent
 
-# IDM-specific: define your action keys (should match your data)
 RELEVANT_KEYS = [
     "attack", "back", "drop", "forward", "hotbar.1", "hotbar.2", "hotbar.3", "hotbar.4", "hotbar.5",
     "hotbar.6", "hotbar.7", "hotbar.8", "hotbar.9", "inventory", "jump", "left", "pickItem", "right", "sneak",
