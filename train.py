@@ -1,5 +1,4 @@
 import torch as th
-import torch
 import numpy as np
 import pickle
 from argparse import ArgumentParser
@@ -84,7 +83,7 @@ def train_idm(idm_model, npy_data, batch_size=8, n_epochs=1, lr=1e-4):
             buttons = buttons.unsqueeze(1).expand(-1, pred_buttons.shape[1], -1)  # [batch, time, num_buttons]
 
         # Now compute BCE loss
-        bce_loss = torch.nn.BCEWithLogitsLoss()
+        bce_loss = th.nn.BCEWithLogitsLoss()
         loss_buttons = bce_loss(pred_buttons, buttons.float())
 
         print("pred_camera.shape:", pred_camera.shape)
