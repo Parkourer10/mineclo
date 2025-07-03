@@ -392,16 +392,19 @@ class InverseActionNet(MinecraftPolicy):
         return (pi_latent, None), state_out
 
     def _conv3d_forward(self, x):
-        # Convert from (B, T, H, W, C) -> (B, H, W, C, T)
+        # Convert from (B, T, H, W, C) -> (B, C, T, H, W)
         x = transpose(x, "bthwc", "bcthw")
-        new_x = []
-        for mini_batch in th.split(x, 1):
-            new_x.append(self.conv3d_layer(mini_batch))
-        x = th.cat(new_x)
-        # Convert back
+
+        # Ensure input tensor is on the same device as conv3d weights
+        device = next(self.conv3d_layer.parameters()).device
+        x = x.to(device)
+
+        # Run the whole batch through Conv3D at once
+        x = self.conv3d_layer(x)
+
+        # Convert back to (B, T, H, W, C)
         x = transpose(x, "bcthw", "bthwc")
         return x
-
 
 class InverseActionPolicy(nn.Module):
     def __init__(
